@@ -6,15 +6,7 @@ import { ChordDiagram } from "../../components/chord-diagram";
 import { ChordGraph } from "../../components/chord-graph";
 import { ChordPicker } from "../../components/chord-picker";
 import { Card } from "../../components/ui/card";
-import { PlannedBadge } from "../../components/ui/badge";
 import { Label } from "../../components/ui/text";
-
-const PLANNED_FEATURES = [
-  "Add / remove chord slots (up to 8)",
-  "Instrument selector (Piano · Guitar · Strings · Bass)",
-  "Voice leading optimiser",
-  "Export as chord sheet PDF",
-];
 
 export default function ChooseProgressionPage() {
   const [progression, setProgression] = useState<(string | null)[]>([null, null, null, null]);
@@ -81,29 +73,6 @@ export default function ChooseProgressionPage() {
         progression={filled}
         canPlay={filled.length >= 2}
       />
-
-      <Card variant="muted">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <Label>Additional features</Label>
-            <p className="text-muted-foreground mt-2 text-sm">
-              More composition controls are on the way.
-            </p>
-          </div>
-          <PlannedBadge />
-        </div>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          {PLANNED_FEATURES.map((feature) => (
-            <div
-              key={feature}
-              className="border-border text-muted-foreground flex items-center justify-between gap-3 rounded-[var(--radius)] border px-4 py-3 text-sm"
-            >
-              <span>{feature}</span>
-              <PlannedBadge />
-            </div>
-          ))}
-        </div>
-      </Card>
     </div>
   );
 }
