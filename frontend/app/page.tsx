@@ -9,28 +9,28 @@ const PIPELINE_STEPS = [
   {
     n: "01",
     title: "Record or upload",
-    description: "Play or upload a clip of audio straight from your browser.",
+    description: "Record with your microphone or upload an audio file.",
     href: "/analyse",
     linkLabel: "Start on the analyse page",
   },
   {
     n: "02",
     title: "Analyse",
-    description: "Melodia transcribes pitch, chords, key and mood from whatever you gave it.",
+    description: "See the notes, key, tempo and chords Melodia finds in your clip.",
     href: "/analyse",
     linkLabel: "See the analyse page",
   },
   {
     n: "03",
-    title: "Choose a progression",
-    description: "Pick a chord progression to shape the melody that gets generated.",
+    title: "Explore chord progressions",
+    description: "Listen to progressions and build your own, up to four chords.",
     href: "/choose-progression",
     linkLabel: "Browse progressions",
   },
   {
     n: "04",
     title: "Generate & listen",
-    description: "A trained CVAE + IDDM-PPO model generates variants. Preview, compare, download.",
+    description: "Generate new melody ideas from your clip. Play them and download the MIDI.",
     href: "/generate-variants",
     linkLabel: "Generate variants",
   },
@@ -48,7 +48,7 @@ export default function LandingPage() {
               nowrap, so a narrower viewport or a bigger root font wraps
               instead of scrolling. */}
           <h1 className="font-display text-foreground text-4xl leading-tight font-light md:text-5xl xl:text-[2.4375rem] 2xl:text-5xl">
-            Turn your humming into a new melody, or analyse an audio clip
+            Analyse an audio clip and turn it into new melody ideas
           </h1>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">

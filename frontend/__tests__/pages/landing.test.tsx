@@ -7,7 +7,7 @@ describe("LandingPage", () => {
     render(<LandingPage />);
     expect(
       screen.getByRole("heading", {
-        name: /turn your humming into a new melody, or analyse an audio clip/i,
+        name: /analyse an audio clip and turn it into new melody ideas/i,
       }),
     ).toBeInTheDocument();
   });
