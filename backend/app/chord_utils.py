@@ -1,8 +1,11 @@
+# Lets us write type hints that refer to classes defined later in the file.
 from __future__ import annotations
 
+# Path helps us work with file locations.
 from pathlib import Path
 
 
+# The list of chord names we know, used when no model file gives its own list.
 DEFAULT_CHORDS = [
     # Major (all 12 roots, both spellings where conventional)
     "C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B",
@@ -34,34 +37,54 @@ DEFAULT_CHORDS = [
     "Cadd9", "Dadd9", "Eadd9", "Fadd9", "Gadd9", "Aadd9", "Badd9",
 ]
 
+# Where a model file with its own chord list might be.
 MODEL_PATH = Path(__file__).resolve().parent / "model" / "weights" / "web_model.pt"
 
 
+# Gets the list of chords.
 def _load_chord_vocab() -> list[str]:
+    # If there's no model file...
     if not MODEL_PATH.exists():
+        # ...use our built-in list.
         return DEFAULT_CHORDS
 
+    # Otherwise try to read the list from the model file.
     try:  # pragma: no cover
+        # Load torch here, only when the file really exists.
         import torch  # local: only needed if a weights file is actually present
 
+        # Read the model file.
         model_data = torch.load(str(MODEL_PATH), map_location="cpu")
+        # Take the chord list out of it.
         chord_vocab = model_data.get("chord_vocab", [])
+        # If it's a real, non-empty list...
         if isinstance(chord_vocab, list) and chord_vocab:
+            # ...use it.
             return chord_vocab
+    # If anything goes wrong...
     except Exception:
+        # ...ignore it and use our built-in list.
         pass
 
+    # Give back the built-in list.
     return DEFAULT_CHORDS
 
 
+# The chord list used by the whole app.
 chord_vocab = _load_chord_vocab()
 
 
+# Gives the name of the chord at this position in the list.
 def get_chord_label(index: int) -> str | None:
+    # If the position is valid...
     if 0 <= index < len(chord_vocab):
+        # ...give back that chord's name.
         return chord_vocab[index]
+    # Otherwise give back nothing.
     return None
 
 
+# Gives back the whole list of chord names.
 def get_all_chord_labels() -> list[str]:
+    # Send the list.
     return chord_vocab
