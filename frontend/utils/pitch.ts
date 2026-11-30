@@ -78,18 +78,12 @@ export const CLARITY_THRESHOLD = 0.85;
  */
 // Gives the names of the most frequent notes in a histogram, highest first.
 export function topPitchClasses(histogram: number[], count = 5): string[] {
-  // Take the histogram...
-  return (
-    histogram
-      // ...pair each count with its note index...
-      .map((weight, index) => ({ weight, index }))
-      // ...keep only notes that were played...
-      .filter((entry) => entry.weight > 0)
-      // ...sort from the most to the least...
-      .sort((a, b) => b.weight - a.weight)
-      // ...keep the first few...
-      .slice(0, count)
-      // ...and turn each one into its name.
-      .map((entry) => NOTE_NAMES[entry.index])
-  );
+  // Pair each count with its note index, keep only notes that were played, sort from
+  // the most to the least, keep the first few, and turn each one into its name.
+  return histogram
+    .map((weight, index) => ({ weight, index }))
+    .filter((entry) => entry.weight > 0)
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, count)
+    .map((entry) => NOTE_NAMES[entry.index]);
 }
