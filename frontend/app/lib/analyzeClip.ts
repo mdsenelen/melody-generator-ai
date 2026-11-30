@@ -1,8 +1,8 @@
+// The shape of the answer and the request.
 import {
   clipAnalysisSchema,
   type AnalyzeClipRequest,
   type ClipAnalysis,
-  // The shape of the answer and the request.
 } from "../../src/domain/contracts/analysis";
 // The function that gives the backend's address.
 import { getPublicBackendApiUrl } from "./backendUrl";
