@@ -12,9 +12,12 @@ import { useProgressions } from "../../hooks/use-progressions";
 import type { Progression } from "../../src/domain/contracts/progressions";
 import { WAKING_STATUS_MESSAGE } from "../../src/domain/statusCopy";
 
+// A constant empty list, so the page doesn't create a new empty list on every render.
 const NO_PROGRESSIONS: Progression[] = [];
 
+// One card in the list: shows one progression with its play button.
 function ProgressionCard({ prog }: { prog: Progression }) {
+  // A line like "Song title · Artist · Year", only if we know the title and the artist.
   const subtitle =
     prog.song_title && prog.artist
       ? `${prog.song_title} · ${prog.artist}${prog.year ? ` · ${prog.year}` : ""}`
@@ -31,15 +34,24 @@ function ProgressionCard({ prog }: { prog: Progression }) {
 }
 
 export default function ListenProgressionsPage() {
+  // Load the ready-made progressions from the server.
   const library = useProgressions();
+  // Which genre button is selected. "All" means no genre filter.
   const [activeGenre, setActiveGenre] = useState("All");
+  // What the user typed in the search box.
   const [searchQuery, setSearchQuery] = useState("");
+  // Use the loaded list when it's ready, otherwise an empty list.
   const progressions = library.status === "ready" ? library.progressions : NO_PROGRESSIONS;
 
+  // The genre buttons.
   const genres = ["All", "Pop", "Jazz", "Blues", "Classical", "Flamenco", "J-Pop"];
+  // The search text without spaces at the ends and in lower case, so matching ignores case.
   const normalizedSearch = searchQuery.trim().toLowerCase();
+  // Keep only the progressions that match both the genre and the search text.
   const visibleProgressions = progressions.filter((progression) => {
+    // Does the genre match?
     const matchesGenre = activeGenre === "All" || progression.genre === activeGenre;
+    // All the text we can search in: name, genre, source, song, artist and the chords.
     const searchableText = [
       progression.name,
       progression.genre,
@@ -51,11 +63,13 @@ export default function ListenProgressionsPage() {
       .filter(Boolean)
       .join(" ")
       .toLowerCase();
+    // Show it if the genre matches and (there is no search or the search text is found).
     return matchesGenre && (!normalizedSearch || searchableText.includes(normalizedSearch));
   });
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
+      {/* Page title, description and the search box. */}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <Label>Curated library</Label>
@@ -65,6 +79,7 @@ export default function ListenProgressionsPage() {
           </p>
         </div>
 
+        {/* The search box. */}
         <label className="relative block w-full lg:max-w-[320px]">
           <span className="sr-only">Search progressions</span>
           <span className="text-muted-foreground pointer-events-none absolute inset-y-0 left-4 flex items-center">
@@ -80,6 +95,7 @@ export default function ListenProgressionsPage() {
         </label>
       </div>
 
+      {/* The genre buttons. */}
       <Pills
         options={genres}
         value={activeGenre}
@@ -87,6 +103,7 @@ export default function ListenProgressionsPage() {
         name="Filter by genre"
       />
 
+      {/* Show one of four things: loading spinner, an error, "nothing available", "nothing matches", or the cards. */}
       {library.status === "loading" || library.status === "waking" ? (
         <div className="flex justify-center py-20">
           <Spinner
