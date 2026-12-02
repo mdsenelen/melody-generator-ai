@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useAudioAnalyzer } from "../hooks/use-audio-analyzer";
 import { LivePitchHistogram } from "./live-pitch-histogram";
+import { ListboxSelect } from "./ui/listbox-select";
 
 type AudioRecorderProps = {
   onRecordingComplete: (file: File) => void;
@@ -22,6 +23,48 @@ function getSupportedMimeType() {
   return candidates.find((candidate) => MediaRecorder.isTypeSupported(candidate)) ?? "";
 }
 
+type InputDevice = { deviceId: string; label: string };
+
+// What we ask the browser for. Browsers filter microphone audio for phone
+// calls by default (echo cancellation, noise suppression, auto gain), and that
+// flattens held notes and shifts pitch, so for a music app they're off unless
+// the user opts back in.
+function audioConstraints(deviceId: string, rawAudio: boolean): MediaTrackConstraints {
+  return {
+    ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+    ...(rawAudio
+      ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      : {}),
+  };
+}
+
+// Browsers hide microphone names until the user has granted access, and hide
+// them again when a one-time permission lapses. A list with no names tells us
+// nothing about which microphones exist, so it returns null and the caller
+// keeps what it already knows.
+async function listMicrophones(): Promise<InputDevice[] | null> {
+  const mediaDevices = navigator.mediaDevices;
+  if (!mediaDevices?.enumerateDevices) {
+    return [];
+  }
+  const inputs = (await mediaDevices.enumerateDevices()).filter(
+    (device) => device.kind === "audioinput",
+  );
+  if (inputs.length > 0 && inputs.every((device) => device.label === "")) {
+    return null;
+  }
+  return inputs
+    .filter(
+      (device) =>
+        device.label !== "" &&
+        // Chrome adds virtual "Default - X" and "Communications - X" entries that
+        // repeat a real microphone. "System default" already covers them.
+        device.deviceId !== "default" &&
+        device.deviceId !== "communications",
+    )
+    .map((device) => ({ deviceId: device.deviceId, label: device.label }));
+}
+
 export function AudioRecorder({
   onRecordingComplete,
   showLivePitch = false,
@@ -39,6 +82,44 @@ export function AudioRecorder({
   const [error, setError] = useState<string | null>(null);
   // Mirrors streamRef as React state so useAudioAnalyzer re-runs when it changes
   const [liveStream, setLiveStream] = useState<MediaStream | null>(null);
+
+  const [microphones, setMicrophones] = useState<InputDevice[]>([]);
+  // "" means "whatever the system default is".
+  const [deviceId, setDeviceId] = useState("");
+  const [rawAudio, setRawAudio] = useState(true);
+  const rawAudioId = useId();
+
+  const refreshMicrophones = useCallback(async () => {
+    try {
+      const found = await listMicrophones();
+      if (found === null) {
+        return;
+      }
+      // Keep the same array when nothing changed, so React skips the re-render.
+      setMicrophones((previous) =>
+        previous.length === found.length &&
+        previous.every(
+          (mic, i) => mic.deviceId === found[i].deviceId && mic.label === found[i].label,
+        )
+          ? previous
+          : found,
+      );
+      // A chosen microphone that was unplugged falls back to the default.
+      setDeviceId((current) =>
+        current && !found.some((mic) => mic.deviceId === current) ? "" : current,
+      );
+    } catch {
+      // Listing is a convenience; recording still works with the default.
+    }
+  }, []);
+
+  useEffect(() => {
+    const mediaDevices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
+    void refreshMicrophones();
+    // Plugging in or removing a microphone updates the list.
+    mediaDevices?.addEventListener?.("devicechange", refreshMicrophones);
+    return () => mediaDevices?.removeEventListener?.("devicechange", refreshMicrophones);
+  }, [refreshMicrophones]);
 
   const analyzerState = useAudioAnalyzer(liveStream, isRecording && showLivePitch);
 
@@ -80,7 +161,11 @@ export function AudioRecorder({
     stopStream();
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: audioConstraints(deviceId, rawAudio),
+      });
+      // Access is granted now, so the browser will tell us the microphone names.
+      void refreshMicrophones();
       const mimeType = getSupportedMimeType();
       const recorder = mimeType
         ? new MediaRecorder(stream, { mimeType })
@@ -129,8 +214,18 @@ export function AudioRecorder({
       setIsRecording(true);
       setStatus("Recording...");
     } catch (recordingError) {
-      const message =
-        recordingError instanceof Error ? recordingError.message : "Microphone access failed";
+      const chosenMicGone =
+        deviceId !== "" &&
+        recordingError instanceof Error &&
+        (recordingError.name === "OverconstrainedError" || recordingError.name === "NotFoundError");
+      if (chosenMicGone) {
+        setDeviceId("");
+      }
+      const message = chosenMicGone
+        ? "That microphone isn't available. Using the system default instead."
+        : recordingError instanceof Error
+          ? recordingError.message
+          : "Microphone access failed";
       setError(message);
       setStatus("Recording unavailable");
     }
@@ -173,6 +268,31 @@ export function AudioRecorder({
       </div>
 
       <div className="flex flex-1 flex-col items-center justify-center gap-3">
+        <div className="flex w-full max-w-xs flex-col gap-2">
+          <ListboxSelect
+            label="Microphone"
+            value={deviceId}
+            onChange={setDeviceId}
+            disabled={isRecording}
+            options={[
+              { value: "", label: "System default" },
+              ...microphones.map((mic) => ({ value: mic.deviceId, label: mic.label })),
+            ]}
+          />
+          <label
+            htmlFor={rawAudioId}
+            className="text-secondary-foreground flex items-center gap-2 text-xs"
+          >
+            <input
+              id={rawAudioId}
+              type="checkbox"
+              checked={rawAudio}
+              onChange={(event) => setRawAudio(event.target.checked)}
+              disabled={isRecording}
+            />
+            Raw audio (best for pitch)
+          </label>
+        </div>
         <button
           type="button"
           onClick={startRecording}

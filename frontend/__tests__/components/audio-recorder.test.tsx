@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AudioRecorder } from "../../components/audio-recorder";
@@ -108,5 +108,180 @@ describe("AudioRecorder", () => {
         .filter((c) => /^(w-|max-w-)/.test(c))
         .sort();
     expect(widthClasses(/record from microphone/i)).toEqual(widthClasses(/^stop$/i));
+  });
+
+  describe("microphone choice", () => {
+    const micPicker = () => screen.getByRole("combobox", { name: /microphone/i });
+    // The list is only in the page while open, so every look at the options
+    // opens it first.
+    async function openMics(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(micPicker());
+    }
+    async function chooseMic(user: ReturnType<typeof userEvent.setup>, name: string) {
+      await openMics(user);
+      await user.click(screen.getByRole("option", { name }));
+    }
+
+    const devices = [
+      { deviceId: "headset", label: "Headset Mic" },
+      { deviceId: "usb", label: "USB Condenser" },
+    ];
+
+    it("lists the available microphones once permission reveals their names", async () => {
+      const user = userEvent.setup();
+      installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      // Before permission the browser hides labels, so only the default shows.
+      await openMics(user);
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "System default",
+      ]);
+      await user.keyboard("{Escape}");
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+      await user.click(screen.getByRole("button", { name: /stop/i }));
+
+      await waitFor(async () => {
+        await openMics(user);
+        expect(screen.getByRole("option", { name: "USB Condenser" })).toBeInTheDocument();
+      });
+      expect(screen.getByRole("option", { name: "Headset Mic" })).toBeInTheDocument();
+    });
+
+    it("hides Chrome's virtual 'Default' and 'Communications' copies of a real microphone", async () => {
+      const user = userEvent.setup();
+      installFakeMicrophone({
+        devices: [
+          { deviceId: "default", label: "Default - Headset Mic" },
+          { deviceId: "communications", label: "Communications - Headset Mic" },
+          { deviceId: "headset", label: "Headset Mic" },
+        ],
+      });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+      await user.click(screen.getByRole("button", { name: /stop/i }));
+      await waitFor(async () => {
+        await openMics(user);
+        expect(screen.getByRole("option", { name: "Headset Mic" })).toBeInTheDocument();
+      });
+
+      // "System default" is already the first choice, so these would be duplicates.
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "System default",
+        "Headset Mic",
+      ]);
+    });
+
+    it("keeps the list when a device change arrives while the browser hides names", async () => {
+      const user = userEvent.setup();
+      const { hideLabels, fireDeviceChange } = installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+      await user.click(screen.getByRole("button", { name: /stop/i }));
+      await waitFor(() => expect(micPicker()).not.toBeDisabled());
+      await chooseMic(user, "USB Condenser");
+
+      // A one-time permission lapsed, then an audio interface was switched on.
+      hideLabels();
+      await act(async () => fireDeviceChange());
+
+      expect(micPicker()).toHaveTextContent("USB Condenser");
+      await openMics(user);
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "System default",
+        "Headset Mic",
+        "USB Condenser",
+      ]);
+    });
+
+    it("records from the chosen microphone", async () => {
+      const user = userEvent.setup();
+      const { getUserMedia } = installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      // First recording just grants permission so the names appear.
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+      await user.click(screen.getByRole("button", { name: /stop/i }));
+      await waitFor(() => expect(micPicker()).not.toBeDisabled());
+      await chooseMic(user, "USB Condenser");
+      await user.click(screen.getByRole("button", { name: /record again/i }));
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+
+      const audio = getUserMedia.mock.lastCall?.[0]?.audio as MediaTrackConstraints;
+      expect(audio.deviceId).toEqual({ exact: "usb" });
+    });
+
+    it("uses the system default microphone when none is chosen", async () => {
+      const user = userEvent.setup();
+      const { getUserMedia } = installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+
+      const audio = getUserMedia.mock.lastCall?.[0]?.audio as MediaTrackConstraints;
+      expect(audio.deviceId).toBeUndefined();
+    });
+
+    it("turns off voice processing by default, because it distorts pitch", async () => {
+      const user = userEvent.setup();
+      const { getUserMedia } = installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+
+      expect(getUserMedia.mock.lastCall?.[0]?.audio).toMatchObject({
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      });
+    });
+
+    it("leaves the browser's voice processing alone when the option is unticked", async () => {
+      const user = userEvent.setup();
+      const { getUserMedia } = installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("checkbox", { name: /raw audio/i }));
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+
+      const audio = getUserMedia.mock.lastCall?.[0]?.audio as MediaTrackConstraints;
+      expect(audio.echoCancellation).toBeUndefined();
+      expect(audio.noiseSuppression).toBeUndefined();
+      expect(audio.autoGainControl).toBeUndefined();
+    });
+
+    it("locks the microphone choice while recording", async () => {
+      const user = userEvent.setup();
+      installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+
+      await waitFor(() => expect(micPicker()).toBeDisabled());
+      expect(screen.getByRole("checkbox", { name: /raw audio/i })).toBeDisabled();
+    });
+
+    it("says the microphone is gone and falls back to default when it was unplugged", async () => {
+      const user = userEvent.setup();
+      const { getUserMedia } = installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+      await user.click(screen.getByRole("button", { name: /stop/i }));
+      await waitFor(() => expect(micPicker()).not.toBeDisabled());
+      await chooseMic(user, "USB Condenser");
+      await user.click(screen.getByRole("button", { name: /record again/i }));
+
+      const unplugged = new Error("Requested device not found");
+      unplugged.name = "OverconstrainedError";
+      getUserMedia.mockRejectedValueOnce(unplugged);
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+
+      expect(await screen.findByText(/that microphone isn.t available/i)).toBeInTheDocument();
+      expect(micPicker()).toHaveTextContent("System default");
+    });
   });
 });
