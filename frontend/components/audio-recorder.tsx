@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useAudioAnalyzer } from "../hooks/use-audio-analyzer";
 import { LivePitchHistogram } from "./live-pitch-histogram";
 import { ListboxSelect } from "./ui/listbox-select";
+import { toMonoStream, type MonoStream } from "../utils/mono-stream";
 
 type AudioRecorderProps = {
   onRecordingComplete: (file: File) => void;
@@ -72,6 +73,8 @@ export function AudioRecorder({
 }: AudioRecorderProps) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  // The one-channel mix being recorded, when the mic has two channels.
+  const monoRef = useRef<MonoStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const previewUrlRef = useRef<string | null>(null);
 
@@ -154,6 +157,7 @@ export function AudioRecorder({
   useEffect(() => {
     return () => {
       stateChangeRef.current?.(false);
+      monoRef.current?.stop();
       streamRef.current?.getTracks().forEach((track) => track.stop());
       if (previewUrlRef.current) {
         URL.revokeObjectURL(previewUrlRef.current);
@@ -162,6 +166,8 @@ export function AudioRecorder({
   }, []);
 
   const stopStream = () => {
+    monoRef.current?.stop();
+    monoRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
   };
@@ -186,10 +192,16 @@ export function AudioRecorder({
       });
       // Access is granted now, so the browser will tell us the microphone names.
       void refreshMicrophones();
+      // A two-channel mic (e.g. an audio interface with the mic on input 1)
+      // is recorded as one channel, so playback isn't one-sided or halved.
+      // Live pitch keeps reading the original stream.
+      const mono = toMonoStream(stream);
+      monoRef.current = mono;
+      const recorded = mono?.stream ?? stream;
       const mimeType = getSupportedMimeType();
       const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+        ? new MediaRecorder(recorded, { mimeType })
+        : new MediaRecorder(recorded);
 
       chunksRef.current = [];
       streamRef.current = stream;

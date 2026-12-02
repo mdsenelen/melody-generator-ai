@@ -2,7 +2,12 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AudioRecorder } from "../../components/audio-recorder";
-import { installFakeMicrophone } from "../../src/test/fakes/microphone";
+import { FakeMediaRecorder, installFakeMicrophone } from "../../src/test/fakes/microphone";
+import {
+  FakeAudioContext,
+  installFakeAudioContext,
+  stereoStream,
+} from "../../src/test/fakes/audioContext";
 
 beforeEach(() => {
   installFakeMicrophone();
@@ -316,6 +321,47 @@ describe("AudioRecorder", () => {
 
       expect(await screen.findByText(/that microphone isn.t available/i)).toBeInTheDocument();
       expect(micPicker()).toHaveTextContent("System default");
+    });
+  });
+
+  describe("two-channel microphones", () => {
+    afterEach(() => {
+      (globalThis as unknown as { AudioContext?: unknown }).AudioContext = undefined;
+    });
+
+    it("records one channel, so an interface with one used input isn't one-sided", async () => {
+      const user = userEvent.setup();
+      installFakeAudioContext();
+      installFakeMicrophone({ stream: stereoStream(2) });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+
+      expect(FakeMediaRecorder.lastStream).toBe(FakeAudioContext.last?.destination.stream);
+    });
+
+    it("closes the mixing audio context when the recording stops", async () => {
+      const user = userEvent.setup();
+      installFakeAudioContext();
+      installFakeMicrophone({ stream: stereoStream(2) });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+      await user.click(screen.getByRole("button", { name: /stop/i }));
+
+      expect(FakeAudioContext.last?.closed).toBe(true);
+    });
+
+    it("records a one-channel microphone as it is", async () => {
+      const user = userEvent.setup();
+      installFakeAudioContext();
+      const mono = stereoStream(1);
+      installFakeMicrophone({ stream: mono });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+
+      expect(FakeMediaRecorder.lastStream).toBe(mono);
     });
   });
 });

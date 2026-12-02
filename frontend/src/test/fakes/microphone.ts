@@ -8,13 +8,16 @@ export class FakeMediaRecorder {
     return true;
   }
 
+  /** The stream the most recent recorder was given. */
+  static lastStream: MediaStream | null = null;
+
   state: "inactive" | "recording" = "inactive";
   mimeType = "audio/webm";
   ondataavailable: ((event: { data: Blob }) => void) | null = null;
   onstop: (() => void) | null = null;
 
-  constructor(_stream: MediaStream) {
-    void _stream;
+  constructor(stream: MediaStream) {
+    FakeMediaRecorder.lastStream = stream;
   }
 
   start() {
@@ -38,7 +41,7 @@ export class SilentMediaRecorder extends FakeMediaRecorder {
 }
 
 export function fakeStream(): MediaStream {
-  return { getTracks: () => [] } as unknown as MediaStream;
+  return { getTracks: () => [], getAudioTracks: () => [] } as unknown as MediaStream;
 }
 
 export type FakeInputDevice = { deviceId: string; label: string };
@@ -55,7 +58,8 @@ export type FakeInputDevice = { deviceId: string; label: string };
 export function installFakeMicrophone({
   silent = false,
   devices = [],
-}: { silent?: boolean; devices?: FakeInputDevice[] } = {}) {
+  stream,
+}: { silent?: boolean; devices?: FakeInputDevice[]; stream?: MediaStream } = {}) {
   (globalThis as unknown as { MediaRecorder: unknown }).MediaRecorder = silent
     ? SilentMediaRecorder
     : FakeMediaRecorder;
@@ -64,7 +68,7 @@ export function installFakeMicrophone({
   const getUserMedia = jest.fn((constraints?: MediaStreamConstraints) => {
     void constraints;
     permissionGranted = true;
-    return Promise.resolve(fakeStream());
+    return Promise.resolve(stream ?? fakeStream());
   });
   const enumerateDevices = jest.fn(() =>
     Promise.resolve(
