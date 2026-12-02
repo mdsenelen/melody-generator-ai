@@ -13,9 +13,11 @@ const options = [
 function Harness({
   disabled = false,
   onChange,
+  onOpen,
 }: {
   disabled?: boolean;
   onChange?: (value: string) => void;
+  onOpen?: () => void;
 }) {
   const [value, setValue] = useState("");
   return (
@@ -25,6 +27,7 @@ function Harness({
         options={options}
         value={value}
         disabled={disabled}
+        onOpen={onOpen}
         onChange={(next) => {
           setValue(next);
           onChange?.(next);
@@ -133,6 +136,15 @@ describe("ListboxSelect", () => {
     await user.click(combobox());
     await user.tab();
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("tells the parent each time the list opens, by mouse or keyboard", async () => {
+    const user = userEvent.setup();
+    const onOpen = jest.fn();
+    render(<Harness onOpen={onOpen} />);
+    await user.click(combobox());
+    await user.keyboard("{Escape}{ArrowDown}");
+    expect(onOpen).toHaveBeenCalledTimes(2);
   });
 
   it("does not open when disabled", async () => {

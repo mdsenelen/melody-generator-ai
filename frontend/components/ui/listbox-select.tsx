@@ -12,13 +12,22 @@ type ListboxSelectProps = {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  // Called every time the list opens, e.g. to fetch options lazily.
+  onOpen?: () => void;
 };
 
 // A <select> replacement whose open list we draw ourselves. The browser's own
 // popup can't be styled, which is the only reason this exists. It follows the
 // ARIA "select-only combobox" pattern: focus never leaves the button, and
 // aria-activedescendant tells screen readers which option is highlighted.
-export function ListboxSelect({ label, options, value, onChange, disabled }: ListboxSelectProps) {
+export function ListboxSelect({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+  onOpen,
+}: ListboxSelectProps) {
   const baseId = useId();
   const labelId = `${baseId}-label`;
   const listId = `${baseId}-list`;
@@ -38,6 +47,7 @@ export function ListboxSelect({ label, options, value, onChange, disabled }: Lis
   function openList() {
     setActive(selectedIndex);
     setOpen(true);
+    onOpen?.();
   }
 
   function choose(index: number) {

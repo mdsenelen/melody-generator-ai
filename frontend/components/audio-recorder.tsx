@@ -113,6 +113,26 @@ export function AudioRecorder({
     }
   }, []);
 
+  // Names stay hidden until the browser grants microphone access. When the
+  // user opens the list before recording, ask for access once, close the
+  // microphone straight away, and list again. Asking only once means a
+  // refusal doesn't bring the prompt back on every click.
+  const askedForNamesRef = useRef(false);
+  const revealMicrophoneNames = useCallback(async () => {
+    if (microphones.length > 0 || askedForNamesRef.current) {
+      return;
+    }
+    askedForNamesRef.current = true;
+    try {
+      const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
+      probe.getTracks().forEach((track) => track.stop());
+      await refreshMicrophones();
+    } catch {
+      // Refused or no microphone: the list keeps "System default", and
+      // recording will explain the problem if the user tries it.
+    }
+  }, [microphones.length, refreshMicrophones]);
+
   useEffect(() => {
     const mediaDevices = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
     void refreshMicrophones();
@@ -273,6 +293,7 @@ export function AudioRecorder({
             label="Microphone"
             value={deviceId}
             onChange={setDeviceId}
+            onOpen={() => void revealMicrophoneNames()}
             disabled={isRecording}
             options={[
               { value: "", label: "System default" },

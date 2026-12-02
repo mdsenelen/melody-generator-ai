@@ -127,26 +127,28 @@ describe("AudioRecorder", () => {
       { deviceId: "usb", label: "USB Condenser" },
     ];
 
-    it("lists the available microphones once permission reveals their names", async () => {
-      const user = userEvent.setup();
-      installFakeMicrophone({ devices });
+    it("does not ask for the microphone just by loading the page", () => {
+      const { getUserMedia } = installFakeMicrophone({ devices });
       render(<AudioRecorder onRecordingComplete={jest.fn()} />);
 
-      // Before permission the browser hides labels, so only the default shows.
-      await openMics(user);
-      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-        "System default",
-      ]);
-      await user.keyboard("{Escape}");
+      expect(micPicker()).toHaveTextContent("System default");
+      expect(getUserMedia).not.toHaveBeenCalled();
+    });
+
+    it("lists the available microphones once a recording has granted access", async () => {
+      const user = userEvent.setup();
+      const { getUserMedia } = installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
 
       await user.click(screen.getByRole("button", { name: /record from microphone/i }));
       await user.click(screen.getByRole("button", { name: /stop/i }));
+      await waitFor(() => expect(micPicker()).not.toBeDisabled());
+      await openMics(user);
 
-      await waitFor(async () => {
-        await openMics(user);
-        expect(screen.getByRole("option", { name: "USB Condenser" })).toBeInTheDocument();
-      });
+      expect(await screen.findByRole("option", { name: "USB Condenser" })).toBeInTheDocument();
       expect(screen.getByRole("option", { name: "Headset Mic" })).toBeInTheDocument();
+      // Names were already known, so opening didn't ask a second time.
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
     });
 
     it("hides Chrome's virtual 'Default' and 'Communications' copies of a real microphone", async () => {
@@ -194,6 +196,38 @@ describe("AudioRecorder", () => {
         "System default",
         "Headset Mic",
         "USB Condenser",
+      ]);
+    });
+
+    it("asks for microphone access when the list is opened, so names show without recording first", async () => {
+      const user = userEvent.setup();
+      const { getUserMedia } = installFakeMicrophone({ devices });
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await openMics(user);
+
+      expect(await screen.findByRole("option", { name: "USB Condenser" })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "Headset Mic" })).toBeInTheDocument();
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      // Only a permission check: nothing is being recorded.
+      expect(screen.getByRole("button", { name: /record from microphone/i })).toBeEnabled();
+    });
+
+    it("asks only once, even if access was refused", async () => {
+      const user = userEvent.setup();
+      const { getUserMedia } = installFakeMicrophone({ devices });
+      const refused = new Error("Permission denied");
+      refused.name = "NotAllowedError";
+      getUserMedia.mockRejectedValueOnce(refused);
+      render(<AudioRecorder onRecordingComplete={jest.fn()} />);
+
+      await openMics(user);
+      await user.keyboard("{Escape}");
+      await openMics(user);
+
+      expect(getUserMedia).toHaveBeenCalledTimes(1);
+      expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+        "System default",
       ]);
     });
 
