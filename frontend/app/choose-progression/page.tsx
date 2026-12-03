@@ -8,19 +8,24 @@ import { ChordPicker } from "../../components/chord-picker";
 import { Card } from "../../components/ui/card";
 import { Label } from "../../components/ui/text";
 
+// The Compose page: the user picks up to four chords.
 export default function ChooseProgressionPage() {
+  // Four slots, all empty (null) at the start.
   const [progression, setProgression] = useState<(string | null)[]>([null, null, null, null]);
 
+  // Put a chord into one slot (or clear it) without touching the other slots.
   const updateChord = (index: number, chord: string | null) => {
     setProgression((current) =>
       current.map((value, currentIndex) => (currentIndex === index ? chord : value)),
     );
   };
 
+  // Only the slots that have a chord; this is what we preview.
   const filled = progression.filter((chord): chord is string => Boolean(chord));
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
+      {/* Page title and short explanation. */}
       <div>
         <Label>Compose</Label>
         <h1 className="font-display text-foreground mt-2 text-2xl font-light">
@@ -31,7 +36,9 @@ export default function ChooseProgressionPage() {
         </p>
       </div>
 
+      {/* The card with the four chord slots. */}
       <Card>
+        {/* One column per slot. */}
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {progression.map((chord, index) => (
             <div key={`slot-${index}`} className="space-y-3">
@@ -55,6 +62,7 @@ export default function ChooseProgressionPage() {
             </div>
           ))}
         </div>
+        {/* Bottom row of the card: a hint and a counter. */}
         <div className="border-border mt-6 flex flex-wrap items-center justify-between gap-3 border-t pt-5">
           <p className="text-muted-foreground text-sm">
             {filled.length < 2
@@ -67,6 +75,7 @@ export default function ChooseProgressionPage() {
         </div>
       </Card>
 
+      {/* The preview player. Play is only enabled when at least two chords are chosen. */}
       <ChordGraph
         title="Preview progression"
         description="Adjust tempo and listen to the selected chord movement."

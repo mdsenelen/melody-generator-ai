@@ -60,9 +60,26 @@ Next.js API routes (frontend/app/api/*) ──proxy──▶ FastAPI backend (ba
                                           (sine-wave fallback) → MIDI/WAV
 ```
 
-The frontend never calls the FastAPI server directly — every request goes through a Next.js API
-route in `frontend/app/api/`, which proxies to the backend URL resolved in
-`frontend/app/api/_lib/backend.ts`.
+Normal requests (generate, chords, progressions, render, download) never go from the browser to
+FastAPI directly — they go through a Next.js API route in `frontend/app/api/`, which proxies to
+the backend URL resolved in `frontend/app/api/_lib/backend.ts`. The one exception is audio upload
+and transcription-job polling: the browser talks to the backend directly (`NEXT_PUBLIC_BACKEND_URL`)
+so large files don't hit Vercel's ~4.5 MB function body limit.
+
+### Where transcription runs
+
+Transcription has two paths, and the frontend picks one per file
+(`frontend/app/lib/browserTranscribe/`):
+
+- **In the browser (preferred).** If the file is short enough (5 minutes or less) and the device
+  isn't low on memory, Basic Pitch runs inside a Web Worker. The audio never has to wait for the
+  server queue, and the server's 512 MB budget is not used.
+- **On the server (fallback).** Otherwise, or if the browser path fails, the file is uploaded and
+  `POST /api/transcribe` returns `202` plus a job id. A worker thread transcribes it in
+  overlapping 30-second chunks and the page polls the job until it is done.
+
+The choice, the fallback and the polling are all explicit states in
+`frontend/src/domain/pipeline.ts` (see `docs/adr/0001-pipeline-state-machine.md`).
 
 The backend has two model stacks in the codebase, but only one is active at inference time:
 
@@ -82,7 +99,9 @@ with a specific "which checkpoint key is missing" error rather than failing sile
 
 ## Tech stack
 
-- **Frontend**: Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Jest
+- **Frontend**: Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind CSS 4, TanStack
+  Query, Zod (API contracts), Tone.js (MIDI playback), Pitchy (live pitch), Basic Pitch in a Web
+  Worker, Jest + Testing Library, Playwright
 - **Backend**: FastAPI, PyTorch (CPU wheels), librosa, Basic Pitch, pretty_midi
 - **Audio synthesis**: FluidSynth (optional; falls back to a sine-wave synthesizer if unavailable)
 - **Decode fallback**: ffmpeg, for WebM/Opus recordings librosa can't read natively
@@ -134,6 +153,7 @@ cd frontend
 npm test            # unit tests (Jest)
 npm run typecheck   # tsc --noEmit
 npm run format:check  # prettier --check .
+npm run test:e2e    # Playwright user journeys (stub backend, no real model needed)
 ```
 
 CI (`.github/workflows/ci.yml`) runs install, format check, typecheck, tests, and build for the
@@ -167,13 +187,29 @@ real values rather than committing the real files.
 
 ```
 frontend/app/            Next.js App Router pages and API route proxies
+frontend/app/lib/        Request/retry/job-polling helpers and browser transcription
+frontend/src/domain/     Framework-free domain logic (pipeline state machine, contracts, note roll)
 frontend/components/     UI components (audio player/recorder, chord diagrams, etc.)
-frontend/hooks/          Custom React hooks (e.g. live pitch analysis)
-backend/app/main.py      FastAPI entry point — CORS, routers
+frontend/hooks/          Custom React hooks (live pitch analysis, MIDI player, pipeline)
+frontend/e2e/            Playwright user journeys
+backend/app/main.py      FastAPI entry point — CORS, routers, in-process worker thread
 backend/app/inference.py Core pipeline: audio → analysis → generation → MIDI/WAV
-backend/app/model/       Model definitions (active + legacy stacks)
+backend/app/jobs/        Async transcription jobs: store, queue, storage, worker, routes
+backend/app/model/       Model definitions (active: colab_parity.py + tokens.py; legacy: vae.py)
 backend/tests/           pytest suite
+eval/                    Reproducible transcription evaluation (see eval/EVAL.md)
+docs/                    Roadmap, progress log, ADRs
 ```
+
+### Reading the code
+
+The core source files carry plain-English comments that explain what each block does and why, in
+a conversational tone, so a new reader can follow the flow from top to bottom. They are
+comment-only: the Python files compare as identical syntax trees to the version without them, and
+the TypeScript files compile to identical JavaScript once comments are stripped. A good reading
+order is `backend/app/main.py` → `backend/app/jobs/worker.py` → `backend/app/inference.py` on the
+server, and `frontend/src/domain/pipeline.ts` → `frontend/app/analyse/page.tsx` →
+`frontend/app/lib/transcribeJob.ts` on the client.
 
 See `CLAUDE.md` for the full architecture reference (endpoint list, checkpoint schemas, token
 vocabulary, request flow) used to brief AI coding assistants working in this repo.
@@ -205,6 +241,10 @@ vocabulary, request flow) used to brief AI coding assistants working in this rep
   on local disk under `backend/data/`, unchanged from before. That's fine for the current
   single-web-instance deployment but would need the same storage-abstraction treatment to survive
   the web service itself running as multiple instances or being replaced across deploys.
+- Generation quality is the weakest stage. In a local check on 2026-11-07 (synthetic inputs, one
+  checkpoint), decoding the encoder's own latent did not reproduce the input melody, so variants
+  are only loosely tied to it. Sampling and post-processing can't fix that; it would need
+  retraining. Only the transcription stage has a reproducible evaluation (`eval/EVAL.md`).
 - Test coverage is still growing — see project history for what's actively being hardened.
 
 ## Deployment

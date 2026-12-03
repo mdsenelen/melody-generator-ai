@@ -10,7 +10,9 @@ export { BrowserDecodeError } from "./decode";
 
 // Served from public/ by scripts/copy-ml-assets.mjs, so the model and the
 // wasm binaries always match the installed package versions.
+// Where the model files are served from.
 const MODEL_URL = "/ml/basic-pitch/model.json";
+// Where the WebAssembly files are served from.
 const WASM_PATH = "/ml/tfjs-wasm/";
 
 // How long the worker may go without a progress/done message before it's
@@ -21,10 +23,13 @@ const WASM_PATH = "/ml/tfjs-wasm/";
 // download, and framing the whole clip. 30 s covers that on a slow
 // connection while still handing a hung worker to the server long before
 // the user gives up.
+// If the worker is silent for 30 seconds we think it hung.
 export const WORKER_WATCHDOG_MS = 30_000;
 
+// The other ways the worker can fail: it crashed or it timed out.
 type BrowserWorkerFailureStage = WorkerFailureStage | "crash" | "timeout";
 
+// Error type for worker problems; remembers the stage.
 export class BrowserWorkerError extends Error {
   readonly stage: BrowserWorkerFailureStage;
   constructor(stage: BrowserWorkerFailureStage, message: string) {
@@ -34,6 +39,7 @@ export class BrowserWorkerError extends Error {
   }
 }
 
+// Is this error just a cancel (user left or pressed cancel)?
 function isCancellation(error: unknown): boolean {
   return (
     (error instanceof DOMException && error.name === "AbortError") ||
@@ -51,10 +57,12 @@ function isCancellation(error: unknown): boolean {
 //     with the server's own, already user-facing, message).
 //   - BrowserWorkerError (backend init, model load, inference), RangeError
 //     (allocation failure on a low-memory device), and anything unforeseen.
+// Decides what to do after a failure: anything except a cancel falls back to the server.
 export function shouldFallBackToServer(error: unknown): boolean {
   return !isCancellation(error);
 }
 
+// The minimum a worker needs to look like. Tests use a fake one with this shape.
 export type WorkerLike = {
   onmessage: ((event: MessageEvent<WorkerResponse>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
@@ -63,19 +71,23 @@ export type WorkerLike = {
   terminate(): void;
 };
 
+// The successful result: notes, audio length, and which backend was used.
 export type BrowserTranscription = {
   noteEvents: NoteEvent[];
   durationSec: number;
   tfjsBackend: TfjsBackend;
 };
 
+// The two things we need: a decoder and a worker factory. Tests can replace them.
 type Deps = {
   decode: (file: File) => Promise<DecodedAudio>;
   createWorker: () => WorkerLike;
 };
 
+// Makes a cancel error.
 const abortError = () => new DOMException("Browser transcription cancelled", "AbortError");
 
+// Main function: file in, notes out, using the worker.
 export async function transcribeInBrowser(
   file: File,
   {
@@ -88,17 +100,24 @@ export async function transcribeInBrowser(
     deps?: Deps;
   } = {},
 ): Promise<BrowserTranscription> {
+  // If already cancelled, stop before doing anything.
   if (signal?.aborted) {
     throw abortError();
   }
+  // Decode the file to 22,050 Hz mono audio.
   const { audio, durationSec } = await deps.decode(file);
+  // Check again for cancel, since decoding takes time.
   if (signal?.aborted) {
     throw abortError();
   }
 
+  // Create the worker.
   const worker = deps.createWorker();
+  // Wrap the worker's callbacks into one promise.
   return new Promise<BrowserTranscription>((resolve, reject) => {
+    // Holds the watchdog timer.
     let watchdog: ReturnType<typeof setTimeout> | undefined;
+    // One place to finish: stop the timer, kill the worker, remove the listener, then finish.
     const settle = (finish: () => void) => {
       clearTimeout(watchdog);
       // Terminating frees the worker's TF.js tensors / WebGL context right
@@ -107,8 +126,10 @@ export async function transcribeInBrowser(
       signal?.removeEventListener("abort", onAbort);
       finish();
     };
+    // Finish with an error.
     const fail = (stage: BrowserWorkerFailureStage, message: string) =>
       settle(() => reject(new BrowserWorkerError(stage, message)));
+    // Restart the 30-second silence timer.
     const armWatchdog = () => {
       clearTimeout(watchdog);
       watchdog = setTimeout(
@@ -116,28 +137,38 @@ export async function transcribeInBrowser(
         WORKER_WATCHDOG_MS,
       );
     };
+    // If the user cancels, finish with a cancel error.
     const onAbort = () => settle(() => reject(abortError()));
+    // Listen for cancels.
     signal?.addEventListener("abort", onAbort, { once: true });
 
+    // Handle messages from the worker.
     worker.onmessage = ({ data }) => {
+      // Progress: reset the watchdog and tell the UI.
       if (data.type === "progress") {
         armWatchdog();
         onProgress?.(data.fraction);
+        // Done: convert the notes and finish successfully.
       } else if (data.type === "done") {
         settle(() =>
           resolve({ noteEvents: toNoteEvents(data.notes), durationSec, tfjsBackend: data.backend }),
         );
+        // Error from the worker: pass it on.
       } else {
         fail(data.stage, data.message);
       }
     };
+    // If the worker crashes, fail.
     worker.onerror = (event) => fail("crash", event.message || "Worker crashed");
+    // If a message can't be read, fail too.
     worker.onmessageerror = () => fail("crash", "Worker message could not be deserialized");
 
     // Transfer, don't copy: the main thread has no further use for the PCM.
+    // Send the audio to the worker. Transfer means moving it instead of copying (faster, less memory).
     worker.postMessage({ type: "transcribe", audio, modelUrl: MODEL_URL, wasmPath: WASM_PATH }, [
       audio.buffer,
     ]);
+    // Start the watchdog timer.
     armWatchdog();
   });
 }
