@@ -101,18 +101,35 @@ try:  # pragma: no cover - optional dependency
 except Exception:  # pragma: no cover - optional dependency
     pretty_midi = None
 
-try:  # pragma: no cover - optional dependency
-    from basic_pitch import ICASSP_2022_MODEL_PATH
-    from basic_pitch.inference import Model as BasicPitchModel
-    from basic_pitch.inference import predict as basic_pitch_predict
-except Exception:  # pragma: no cover - optional dependency
-    ICASSP_2022_MODEL_PATH = None
-    BasicPitchModel = None
-    basic_pitch_predict = None
-
-
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def _import_basic_pitch() -> tuple[Any, Any, Any, Optional[str]]:
+    """Import Basic Pitch, or say loudly why not.
+
+    Returns (model_path, Model, predict, error). On failure the first three
+    are None and transcription degrades to a pyin pass over the first
+    MAX_ANALYSIS_DURATION_SEC only, so the failure is logged at ERROR and
+    the reason is kept for /health instead of being swallowed. (It was
+    swallowed for weeks: setuptools >= 81 dropped pkg_resources, which
+    resampy imports, and every local venv quietly transcribed with pyin.)
+    """
+    try:
+        from basic_pitch import ICASSP_2022_MODEL_PATH as model_path
+        from basic_pitch.inference import Model as model_cls
+        from basic_pitch.inference import predict
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        logger.error(
+            "Basic Pitch failed to import (%s); transcription will fall back "
+            "to pyin on the first window only", error)
+        return None, None, None, error
+    return model_path, model_cls, predict, None
+
+
+(ICASSP_2022_MODEL_PATH, BasicPitchModel, basic_pitch_predict,
+ BASIC_PITCH_IMPORT_ERROR) = _import_basic_pitch()
 
 APP_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = APP_DIR.parent
@@ -882,6 +899,16 @@ def get_runtime_status() -> dict[str, Any]:
         "vae_status": "cvae_iddm",
         "weights_dir": str(WEIGHTS_DIR),
         "basic_pitch_available": basic_pitch_predict is not None,
+        # Which model file Basic Pitch loads differs by platform (CoreML on
+        # macOS, TFLite/ONNX on Linux), and they transcribe slightly
+        # differently -- the first thing to compare when local and prod
+        # notes disagree.
+        "basic_pitch_model": (
+            os.path.basename(str(ICASSP_2022_MODEL_PATH))
+            if basic_pitch_predict is not None and ICASSP_2022_MODEL_PATH
+            else None
+        ),
+        "basic_pitch_import_error": BASIC_PITCH_IMPORT_ERROR,
         "pretty_midi_available": pretty_midi is not None,
         "variant_status": _variant_model_status(),
         # True only while the boot warm-up's marker is fresh (within

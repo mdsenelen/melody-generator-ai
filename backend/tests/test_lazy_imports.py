@@ -16,10 +16,21 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
+# On macOS, basic_pitch loads its CoreML model through coremltools, which
+# imports torch and sklearn itself. Render runs Linux, where coremltools is
+# never installed, so these guards are about *our* imports. Blocking
+# coremltools makes a Mac run behave like the container instead of failing
+# on a dependency prod never loads.
+_SIMULATE_LINUX = (
+    'import sys; sys.modules["coremltools"] = None\n'
+    if sys.platform == "darwin" else ""
+)
+
+
 def _run_isolated(snippet: str) -> None:
     """Run snippet in a fresh interpreter (so sys.modules starts clean)."""
     result = subprocess.run(
-        [sys.executable, "-c", textwrap.dedent(snippet)],
+        [sys.executable, "-c", _SIMULATE_LINUX + textwrap.dedent(snippet)],
         cwd=BACKEND_DIR,
         capture_output=True,
         text=True,
