@@ -1,3 +1,3 @@
--r requirements.txt
+-r requirements.lock.txt
 pytest
 httpx2  # fastapi.testclient.TestClient's runtime dependency on this starlette version

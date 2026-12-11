@@ -102,7 +102,7 @@ with a specific "which checkpoint key is missing" error rather than failing sile
 ```bash
 cd backend
 cp .env.example .env          # sets PYTHONPATH=.
-pip install -r requirements.txt
+pip install -r requirements.lock.txt   # exact versions prod runs
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -111,6 +111,8 @@ This alone is enough — transcription runs on a background worker thread inside
 ```bash
 python -m app.worker_main
 ```
+
+To add or upgrade a backend dependency, edit `backend/requirements.txt`, then run `./scripts/lock_requirements.sh` from `backend/` (needs Docker). It resolves inside the production base image and rewrites `requirements.lock.txt`, which is what Render, CI and local installs use.
 
 ### Frontend
 
