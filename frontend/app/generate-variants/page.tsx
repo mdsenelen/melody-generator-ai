@@ -33,6 +33,7 @@ import {
 } from "../../src/domain/errors";
 import type { AudioSource } from "../../src/domain/pipeline";
 import { describeVariantsProgress } from "../../src/domain/statusCopy";
+import { MAX_SEED, newSeed, parseSeed } from "../../src/domain/seed";
 
 const GREEK = ["α", "β", "γ", "δ", "ε", "ζ", "η", "θ"];
 
@@ -70,6 +71,11 @@ export default function GenerateVariantsPage() {
   // Kept beside the run state: a failed regeneration still shows the
   // previous variants under its error banner.
   const [result, setResult] = useState<VariantsResponse | null>(null);
+  // The seed sent with the request that produced `result`. Kept client-side:
+  // the backend accepts a seed but doesn't echo it back.
+  const [resultSeed, setResultSeed] = useState<number | null>(null);
+  const [useFixedSeed, setUseFixedSeed] = useState(false);
+  const [seedText, setSeedText] = useState("");
   const [activeVariant, setActiveVariant] = useState(0);
   const transcribedRef = useRef<TranscribedSelection | null>(null);
   const { state: run, dispatch, start, cancel, dismissError } = usePipeline<VariantsResponse>();
@@ -195,6 +201,14 @@ export default function GenerateVariantsPage() {
       return;
     }
 
+    // A seed with every run: random unless the user fixed one, so any result
+    // can be repeated later with "Reuse this seed".
+    const seed = useFixedSeed ? parseSeed(seedText) : newSeed();
+    if (seed === null) {
+      setNotice(invalidInput(`Seed must be a whole number from 0 to ${MAX_SEED}.`));
+      return;
+    }
+
     setNotice(null);
     const source = selection;
     const { runId, signal } = start(source);
@@ -234,6 +248,7 @@ export default function GenerateVariantsPage() {
       }
       formData.append("n_variants", String(nVariants));
       formData.append("temperatures", JSON.stringify(temperatures.slice(0, nVariants)));
+      formData.append("seed", String(seed));
 
       // A body without a variants array fails the contract (ContractError).
       const data = await requestJson("/api/generate-variants", variantsResponseSchema, {
@@ -246,6 +261,7 @@ export default function GenerateVariantsPage() {
         return;
       }
       setResult(data);
+      setResultSeed(seed);
       setActiveVariant(0);
       dispatch({ type: "completed", runId, artifact: data });
     } catch (generationError) {
@@ -338,6 +354,37 @@ export default function GenerateVariantsPage() {
             </div>
           </div>
 
+          <div className="border-border space-y-3 border-t pt-6">
+            <Label>Seed</Label>
+            <label className="text-muted-foreground flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={useFixedSeed}
+                disabled={loading}
+                onChange={(event) => setUseFixedSeed(event.target.checked)}
+                className="accent-primary"
+              />
+              Use a fixed seed
+            </label>
+            <input
+              type="number"
+              inputMode="numeric"
+              aria-label="Seed"
+              aria-describedby="seed-help"
+              min={0}
+              max={MAX_SEED}
+              step={1}
+              value={seedText}
+              placeholder="Random each time"
+              disabled={!useFixedSeed || loading}
+              onChange={(event) => setSeedText(event.target.value)}
+              className="border-border bg-background text-foreground focus-visible:ring-primary w-full rounded-[var(--radius)] border px-3 py-2 font-mono text-sm focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            />
+            <p id="seed-help" className="text-muted-foreground text-xs">
+              The same clip, settings and seed give the same melodies.
+            </p>
+          </div>
+
           <button
             type="button"
             ref={generateButtonRef}
@@ -403,6 +450,21 @@ export default function GenerateVariantsPage() {
                 <p className="text-foreground">Variant controls used</p>
                 <p className="mt-2">{result.n_variants} variants</p>
                 <p className="mt-1">Temperatures: {result.temperatures.join(", ")}</p>
+                {resultSeed !== null ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <p className="font-mono">Seed: {resultSeed}</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseFixedSeed(true);
+                        setSeedText(String(resultSeed));
+                      }}
+                      className={buttonClass("ghost", { className: "px-2 py-1 text-xs" })}
+                    >
+                      Reuse this seed
+                    </button>
+                  </div>
+                ) : null}
                 {result.model_status.load_error ? (
                   <p className="mt-2 text-red-300">{result.model_status.load_error}</p>
                 ) : null}
