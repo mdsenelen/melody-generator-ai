@@ -1,0 +1,31 @@
+# Run the backend locally from the same image Render builds, so local
+# transcriptions and generations come out like production's.
+#
+#   docker compose -f backend/docker-compose.parity.yml up --build
+#   curl localhost:8000/health   # runtime.basic_pitch_model should match prod
+#
+# Same as prod: Dockerfile, Python, system ffmpeg, pip-resolved deps,
+# x86_64 Linux, OMP_NUM_THREADS=1, the 512 MB free-tier memory cap, and
+# weights fetched from the release asset at boot.
+# Different from prod, on purpose: no DATABASE_URL / REDIS_URL / B2, so jobs
+# use SQLite, the in-process queue and local disk. These affect persistence,
+# not the musical output.
+# On Apple silicon the image runs under emulation: slower, and the CPU is
+# not Render's, so float results can still differ in the last bits.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    platform: linux/amd64
+    mem_limit: 512m
+    ports:
+      - "8000:8000"
+    environment:
+      MODEL_WEIGHTS_URL: https://github.com/mdsenelen/melody-generator-ai/releases/download/model-weights-v1/joint_e2e_weights.pth
+    volumes:
+      # Ephemeral like Render's disk: `docker compose down -v` wipes it.
+      - parity-data:/app/data
+
+volumes:
+  parity-data:
