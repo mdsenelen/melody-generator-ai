@@ -114,6 +114,17 @@ python -m app.worker_main
 
 To add or upgrade a backend dependency, edit `backend/requirements.txt`, then run `./scripts/lock_requirements.sh` from `backend/` (needs Docker). It resolves inside the production base image and rewrites `requirements.lock.txt`, which is what Render, CI and local installs use.
 
+#### Same results as production (Docker)
+
+On macOS, Basic Pitch loads its CoreML model; Render's Linux server loads TFLite, and the two can transcribe the same audio slightly differently, which changes the variants generated from it. To get production's output locally, run the backend from the image Render builds (x86_64 Linux, 512 MB cap, weights fetched from the release):
+
+```bash
+docker compose -f backend/docker-compose.parity.yml up --build
+curl localhost:8000/health    # runtime.basic_pitch_model should say nmp.tflite
+```
+
+The frontend's `npm run dev` talks to it on port 8000 as usual. Jobs use SQLite and local disk instead of Postgres, Redis and B2; that changes storage, not output. Slower than the venv on Apple silicon (emulated).
+
 ### Frontend
 
 ```bash

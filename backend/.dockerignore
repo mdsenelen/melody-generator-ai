@@ -1,0 +1,19 @@
+# Render builds from a clean git clone, where none of these exist. They
+# matter for local builds of the prod image (docker-compose.parity.yml).
+# tests/test_docker_context.py guards the important lines.
+
+# Secrets
+.env
+.env.*
+
+# Local virtualenvs and caches
+venv
+.venv
+**/__pycache__
+.pytest_cache
+
+# Recordings, uploads, outputs, job DB
+data
+
+# Prod has no weights in its clone and fetches MODEL_WEIGHTS_URL at boot
+app/model/weights/*.pth
