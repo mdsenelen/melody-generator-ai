@@ -1,4 +1,6 @@
-FROM python:3.10-slim
+# Exact Python patch and Debian release: a floating tag let every no-cache
+# Render build pick up a new Python, Debian and ffmpeg.
+FROM python:3.10.22-slim-trixie
 
 # Without this, stdout/stderr are fully block-buffered once they're not a
 # TTY (as in a container) -- output can sit unflushed and, on a hard kill
@@ -29,7 +31,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends fluidsynth ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir -r requirements.txt
+# Exact versions (scripts/lock_requirements.sh), not requirements.txt's
+# ranges: a deploy must install what was tested.
+RUN pip install --no-cache-dir -r requirements.lock.txt
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
