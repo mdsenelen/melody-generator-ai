@@ -212,3 +212,41 @@ def test_health_stays_ok_when_the_job_store_is_unreachable(monkeypatch):
 
     assert payload["status"] == "ok"
     assert payload["queue"] == {"reachable": False, "oldest_queued_job_age_seconds": None}
+
+
+def test_start_does_not_raise_when_the_job_store_is_unreachable(monkeypatch, worker):
+    """Startup runs worker.start() inside the app lifespan. If opening the
+    job store raises there (Postgres down or refusing connections), the whole
+    app exits and even /health stops answering. The store must be opened on
+    the worker thread instead, so the app still boots and the watchdog keeps
+    retrying."""
+
+    def unreachable_store():
+        raise RuntimeError("connection refused")
+
+    monkeypatch.setattr(main, "get_job_store", unreachable_store)
+    monkeypatch.setattr(main, "get_job_queue", lambda: object())
+    monkeypatch.setattr(main, "get_object_storage", lambda: object())
+
+    worker.start()  # must not raise
+
+    assert _wait_until(lambda: not worker.status()["alive"])
+
+
+def test_the_worker_comes_up_once_the_job_store_is_reachable_again(monkeypatch, fake_loop, worker):
+    attempts: list[int] = []
+
+    def flaky_store():
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("connection refused")
+        return object()
+
+    monkeypatch.setattr(main, "get_job_store", flaky_store)
+
+    worker.start()
+    assert _wait_until(lambda: not worker.status()["alive"])
+
+    assert worker.ensure_running() is True
+    assert _wait_until(lambda: worker.status()["last_tick_age_seconds"] is not None)
+    assert worker.status()["alive"] is True

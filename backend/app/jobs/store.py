@@ -756,6 +756,13 @@ def create_sqlite_job_store(path: Optional[str] = None) -> SQLJobStore:
     return SQLJobStore(connect=lambda: _sqlite_connect(db_path), placeholder="?")
 
 
+# libpq waits forever by default. Without a bound, an unreachable database
+# host makes every job-store call (each /health request, the worker loop)
+# hang on the OS TCP timeout, and the service looks dead without logging
+# anything. Long enough for a suspended Neon compute to wake up.
+POSTGRES_CONNECT_TIMEOUT_SECONDS = 10
+
+
 def create_postgres_job_store(dsn: str) -> SQLJobStore:
     try:
         import psycopg
@@ -765,7 +772,10 @@ def create_postgres_job_store(dsn: str) -> SQLJobStore:
             "to requirements.txt / your production environment"
         ) from exc
 
-    return SQLJobStore(connect=lambda: psycopg.connect(dsn), placeholder="%s")
+    return SQLJobStore(
+        connect=lambda: psycopg.connect(dsn, connect_timeout=POSTGRES_CONNECT_TIMEOUT_SECONDS),
+        placeholder="%s",
+    )
 
 
 def create_job_store_from_env(env: Optional[dict[str, str]] = None) -> SQLJobStore:

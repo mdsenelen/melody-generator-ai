@@ -30,7 +30,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 120 \
-              https://melody-generator-ai.onrender.com/health || echo 000)
+              https://melody-generator-ai.onrender.com/health || true)
             echo "attempt $attempt: HTTP $code"
             if [ "$code" = "200" ]; then
               exit 0

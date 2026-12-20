@@ -138,18 +138,35 @@ class InProcessWorker:
 
     def _start_locked(self) -> None:
         self._thread = threading.Thread(
-            target=run_worker_loop,
-            kwargs=dict(
-                store=get_job_store(),
-                queue=get_job_queue(),
-                storage=get_object_storage(),
-                stop_event=self._stop_event,
-                on_tick=self._record_tick,
-            ),
+            target=self._run,
             name="transcription-worker",
             daemon=True,
         )
         self._thread.start()
+
+    def _run(self) -> None:
+        # The adapters are opened here, on the worker thread, not in start():
+        # start() runs inside the app lifespan, and an exception there (the
+        # Postgres job store refusing or timing out) makes the whole app exit,
+        # so /health and every other route go down with it. Failing here only
+        # ends this thread; the watchdog retries it and /health reports it.
+        try:
+            store = get_job_store()
+            queue = get_job_queue()
+            storage = get_object_storage()
+        except Exception:
+            logger.exception(
+                "Could not open the job store/queue/storage; the transcription "
+                "worker will retry on the next watchdog tick"
+            )
+            return
+        run_worker_loop(
+            store=store,
+            queue=queue,
+            storage=storage,
+            stop_event=self._stop_event,
+            on_tick=self._record_tick,
+        )
 
     def _record_tick(self) -> None:
         self._last_tick_at = time.monotonic()
