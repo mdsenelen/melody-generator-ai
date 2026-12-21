@@ -188,7 +188,9 @@ def test_health_reports_worker_and_queue_fields(store, worker, monkeypatch):
 def test_health_queue_age_is_none_when_nothing_is_queued(store, monkeypatch):
     monkeypatch.setattr(main, "RUN_WORKER_IN_PROCESS", True)
 
-    assert main.health()["queue"] == {"reachable": True, "oldest_queued_job_age_seconds": None}
+    assert main.health()["queue"] == {
+        "reachable": True, "oldest_queued_job_age_seconds": None, "checked_seconds_ago": 0.0
+    }
 
 
 def test_health_does_not_claim_a_worker_when_it_runs_elsewhere(store, monkeypatch):
@@ -211,4 +213,6 @@ def test_health_stays_ok_when_the_job_store_is_unreachable(monkeypatch):
     payload = main.health()
 
     assert payload["status"] == "ok"
-    assert payload["queue"] == {"reachable": False, "oldest_queued_job_age_seconds": None}
+    assert payload["queue"] == {
+        "reachable": False, "oldest_queued_job_age_seconds": None, "checked_seconds_ago": 0.0
+    }

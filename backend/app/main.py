@@ -23,7 +23,8 @@ from starlette.concurrency import run_in_threadpool
 from app import inference
 from app.jobs import routes as job_routes
 from app.jobs.service import get_job_queue, get_job_store, get_object_storage
-from app.jobs.worker import run_worker_loop
+from app.jobs import activity
+from app.jobs.worker import ACTIVE_WINDOW_SECONDS, IDLE_SWEEP_INTERVAL_SECONDS, run_worker_loop
 from app.request_limits import MaxBodySizeMiddleware, RequestBodyTooLarge
 from app.schemas import ProcessRequest
 
@@ -138,18 +139,33 @@ class InProcessWorker:
 
     def _start_locked(self) -> None:
         self._thread = threading.Thread(
-            target=run_worker_loop,
-            kwargs=dict(
-                store=get_job_store(),
-                queue=get_job_queue(),
-                storage=get_object_storage(),
-                stop_event=self._stop_event,
-                on_tick=self._record_tick,
-            ),
+            target=self._run,
             name="transcription-worker",
             daemon=True,
         )
         self._thread.start()
+
+    def _run(self) -> None:
+        # The adapters connect when created (the Postgres store builds its
+        # schema), so create them on this thread: an unreachable database
+        # then ends this thread, which the watchdog retries, instead of
+        # failing app startup. On 2026-12-19 a Neon quota error at startup
+        # made every new deploy exit before serving a single request.
+        try:
+            store, queue, storage = get_job_store(), get_job_queue(), get_object_storage()
+        except Exception:
+            logger.exception(
+                "Job backend unavailable; worker not started, retrying in %.0fs",
+                WORKER_WATCHDOG_INTERVAL_SECONDS,
+            )
+            return
+        run_worker_loop(
+            store=store,
+            queue=queue,
+            storage=storage,
+            stop_event=self._stop_event,
+            on_tick=self._record_tick,
+        )
 
     def _record_tick(self) -> None:
         self._last_tick_at = time.monotonic()
@@ -207,19 +223,40 @@ def _worker_status() -> dict[str, Any]:
     return _in_process_worker.status()
 
 
+_queue_status_cache: Optional[tuple[float, dict[str, Any]]] = None
+
+
 def _queue_status() -> dict[str, Any]:
     """Best-effort: /health is what the keep-warm ping and any uptime monitor
     hit, so a store hiccup must not turn "is the web process up" into a 500.
-    Reported as reachable=false instead, with the age unknown."""
+    Reported as reachable=false instead, with the age unknown.
+
+    Those pings arrive all day, and a database query on each kept Neon awake
+    around the clock (see app/jobs/activity.py). So while no job work has
+    happened for ACTIVE_WINDOW_SECONDS, the last answer is reused for up to
+    IDLE_SWEEP_INTERVAL_SECONDS; `checked_seconds_ago` says how old it is."""
+    global _queue_status_cache
+    now = time.monotonic()
+    cached = _queue_status_cache
+    if (
+        cached is not None
+        and activity.seconds_since() >= ACTIVE_WINDOW_SECONDS
+        and now - cached[0] < IDLE_SWEEP_INTERVAL_SECONDS
+    ):
+        return {**cached[1], "checked_seconds_ago": round(now - cached[0], 1)}
     try:
         age = get_job_store().oldest_queued_job_age_seconds()
+        status: dict[str, Any] = {
+            "reachable": True,
+            "oldest_queued_job_age_seconds": None if age is None else round(age, 1),
+        }
     except Exception:
         logger.warning("Could not read the job queue for /health", exc_info=True)
-        return {"reachable": False, "oldest_queued_job_age_seconds": None}
-    return {
-        "reachable": True,
-        "oldest_queued_job_age_seconds": None if age is None else round(age, 1),
-    }
+        # Not cached: a database that is down isn't billing compute, and the
+        # next ping should see the recovery at once.
+        return {"reachable": False, "oldest_queued_job_age_seconds": None, "checked_seconds_ago": 0.0}
+    _queue_status_cache = (now, status)
+    return {**status, "checked_seconds_ago": 0.0}
 
 
 async def _watch_in_process_worker() -> None:
