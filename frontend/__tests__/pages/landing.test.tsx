@@ -35,18 +35,30 @@ describe("LandingPage", () => {
     }
   });
 
-  it("puts a decorative scanner background behind the hero that never takes clicks", () => {
+  it("puts a decorative liquid background behind the whole page that never takes clicks", () => {
     jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const { container } = render(<LandingPage />);
-    const background = container.querySelector("[data-hero-background]");
+    const background = container.querySelector("[data-page-background]");
     expect(background).toBeInTheDocument();
     expect(background).toHaveAttribute("aria-hidden", "true");
-    expect(background).toHaveClass("pointer-events-none");
+    // Fixed to the viewport behind everything (header and footer included),
+    // not confined to the hero section.
+    expect(background).toHaveClass("pointer-events-none", "fixed", "inset-0", "-z-10");
+    expect(background?.closest("section")).toBeNull();
     expect(background?.querySelector("canvas")).toBeInTheDocument();
-    // The hero copy and call to action sit inside the same section, above it.
-    const hero = background?.closest("section");
-    expect(hero).toContainElement(screen.getByRole("link", { name: /start analysing audio/i }));
+    expect(container.querySelector("[data-hero-background]")).not.toBeInTheDocument();
     jest.restoreAllMocks();
+  });
+
+  it("uses the lighter grey for its small text, so it stays readable over the background", () => {
+    const { container } = render(<LandingPage />);
+    // The muted grey (#6b6560) measured 1.75:1 over the moving liquid on a
+    // phone; the secondary grey (#a09a90) is 7:1 on the plain page.
+    expect(container.querySelector(".text-muted-foreground")).toBeNull();
+    expect(screen.getByText(/record with your microphone or upload an audio file/i)).toHaveClass(
+      "text-secondary-foreground",
+    );
+    expect(screen.getByText(/how it works/i)).toHaveClass("text-secondary-foreground");
   });
 
   it("drops the Good to know notes and the Coming soon list", () => {

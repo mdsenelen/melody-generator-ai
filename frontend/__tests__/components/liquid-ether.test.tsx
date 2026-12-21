@@ -1,8 +1,8 @@
 import { render } from "@testing-library/react";
 
-import Scanner from "../../components/scanner";
+import LiquidEther from "../../components/liquid-ether";
 
-describe("Scanner", () => {
+describe("LiquidEther", () => {
   let getContext: jest.SpyInstance;
 
   beforeEach(() => {
@@ -14,19 +14,19 @@ describe("Scanner", () => {
   afterEach(() => getContext.mockRestore());
 
   it("renders a decorative canvas hidden from assistive technology", () => {
-    const { container } = render(<Scanner />);
+    const { container } = render(<LiquidEther />);
     const canvas = container.querySelector("canvas");
     expect(canvas).toBeInTheDocument();
     expect(canvas).toHaveAttribute("aria-hidden", "true");
   });
 
   it("asks for WebGL2 and stays quietly empty when it is unavailable", () => {
-    expect(() => render(<Scanner />)).not.toThrow();
+    expect(() => render(<LiquidEther />)).not.toThrow();
     expect(getContext).toHaveBeenCalledWith("webgl2", expect.any(Object));
   });
 
   it("unmounts cleanly when WebGL2 is unavailable", () => {
-    const { unmount } = render(<Scanner />);
+    const { unmount } = render(<LiquidEther />);
     expect(() => unmount()).not.toThrow();
   });
 });

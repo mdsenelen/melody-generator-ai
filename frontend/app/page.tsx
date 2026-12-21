@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import Scanner from "../components/scanner";
+import LiquidEther from "../components/liquid-ether";
 import { buttonClass } from "../components/ui/button";
 
 const COLAB_NOTEBOOK_URL =
@@ -40,39 +40,33 @@ const PIPELINE_STEPS = [
 export default function LandingPage() {
   return (
     <div>
-      <section className="border-border relative isolate -mx-4 overflow-hidden border-b px-6 py-16 sm:-mx-6 md:px-16 md:py-24 lg:-mx-10">
-        {/* Decorative WebGL background: hidden from screen readers, never takes
-            clicks (it listens on window for the cursor lens and click pings),
-            pauses off-screen, and holds still under prefers-reduced-motion.
-            Without WebGL2 it simply stays empty. Brand violet at reduced
-            opacity so the heading keeps its contrast. */}
-        <div
-          data-hero-background
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10"
-        >
-          <Scanner
-            color1="#ac20e8"
-            color2="#e9a6ff"
-            color3="#f0ede8"
-            speed={0.5}
-            sweepSpeed={0.25}
-            sweepWidth={1.6}
-            trail={0.5}
-            ripple={0.22}
-            bandDensity={11}
-            glow={0.6}
-            scanDirection="vertical"
-            colorSpread={0.7}
-            scanline
-            scanlineIntensity={0.5}
-            vignette={0.6}
-            opacity={0.55}
-            mouseInteraction
-            clickEffect="ping"
-            dpr={1.5}
-          />
-        </div>
+      {/* Decorative WebGL background behind the whole page, header and footer
+          included: fixed to the viewport, so the simulation only covers one
+          screen and content scrolls over it. Hidden from screen readers, never
+          takes clicks (it listens on window for the cursor and click bursts),
+          pauses off-screen and in hidden tabs, and holds still under
+          prefers-reduced-motion. Without WebGL2 it stays empty and the page
+          keeps its plain dark background. Kept dim so the text keeps its contrast. */}
+      <div
+        data-page-background
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 opacity-60"
+      >
+        {/* Deep violets only: the fastest flow is brightened in the shader,
+            and a pale top colour turned it near-white behind the text. */}
+        <LiquidEther
+          colors={["#1c0b3a", "#3d1478", "#6e1fb8"]}
+          intensity={0.8}
+          mouseForce={20}
+          cursorSize={100}
+          persistence={0.75}
+          autoDemo
+          autoSpeed={0.5}
+          autoIntensity={2.2}
+          maxDevicePixelRatio={1.5}
+        />
+      </div>
+      <section className="border-border -mx-4 border-b px-6 py-16 sm:-mx-6 md:px-16 md:py-24 lg:-mx-10">
         <div className="max-w-2xl xl:max-w-none">
           {/* One line from xl up: the sentence measures ~28.9px per 1px of
               font-size in Fraunces Light, and xl leaves 1152px (1280 minus
@@ -106,7 +100,7 @@ export default function LandingPage() {
       </section>
 
       <section className="mx-auto max-w-2xl py-14">
-        <p className="text-muted-foreground mb-8 font-mono text-[10px] tracking-widest uppercase">
+        <p className="text-secondary-foreground mb-8 font-mono text-[10px] tracking-widest uppercase">
           How it works
         </p>
         <div className="space-y-0">
@@ -114,7 +108,7 @@ export default function LandingPage() {
             <div key={step.title} className="group flex gap-6">
               <div className="flex flex-col items-center">
                 <div className="border-border group-hover:border-primary/40 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors">
-                  <span className="text-muted-foreground font-mono text-[9px]">{step.n}</span>
+                  <span className="text-secondary-foreground font-mono text-[9px]">{step.n}</span>
                 </div>
                 {index < PIPELINE_STEPS.length - 1 ? (
                   <div className="bg-border my-1 w-px flex-1" style={{ minHeight: 32 }} />
@@ -124,7 +118,9 @@ export default function LandingPage() {
                 <p className="font-display text-foreground mb-1 text-base font-light">
                   {step.title}
                 </p>
-                <p className="text-muted-foreground text-sm leading-relaxed">{step.description}</p>
+                <p className="text-secondary-foreground text-sm leading-relaxed">
+                  {step.description}
+                </p>
               </div>
             </div>
           ))}
@@ -139,7 +135,7 @@ export default function LandingPage() {
             <Link
               key={href}
               href={href}
-              className="border-border text-muted-foreground hover:border-primary/40 hover:text-primary rounded-[var(--radius)] border py-2.5 text-center font-mono text-xs tracking-widest uppercase transition-all"
+              className="border-border text-secondary-foreground hover:border-primary/40 hover:text-primary rounded-[var(--radius)] border py-2.5 text-center font-mono text-xs tracking-widest uppercase transition-all"
             >
               {label}
             </Link>
