@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from typing import Any, Callable, Optional
 
 from fastapi import HTTPException
 
+from . import activity
 from .queue import JobQueue
 from .storage import ObjectStorage
 from .store import JobStore
@@ -58,6 +60,20 @@ WARMUP_REQUEUE_DELAY_SECONDS = 10.0
 # Duplicates are harmless -- process_one_job's claim is a no-op on a job that
 # is no longer queued.
 ORPHAN_SWEEP_INTERVAL_SECONDS = 60.0
+# The idle-tick sweeps below each open a database connection. Run every tick
+# they kept Neon's free-plan Postgres awake 24/7 and used up its monthly
+# compute on 2026-12-19 (Neon only suspends after a few idle minutes). So the
+# sweeps run every tick only within ACTIVE_WINDOW_SECONDS of the last job or
+# of startup, and at most every IDLE_SWEEP_INTERVAL_SECONDS after that.
+#
+# The ~2 minute dead-worker detection above still holds where it matters: a
+# worker that dies mid-job takes this single-instance process with it, and
+# the restarted process starts inside its active window, so it reclaims the
+# job as soon as the lease runs out. Retries back off at most 60s (store.py),
+# far inside the window. Only a job stranded while the process is otherwise
+# idle (e.g. stuck in 'creating') can wait up to IDLE_SWEEP_INTERVAL_SECONDS.
+ACTIVE_WINDOW_SECONDS = float(os.environ.get("WORKER_ACTIVE_WINDOW_SEC", "1800"))
+IDLE_SWEEP_INTERVAL_SECONDS = float(os.environ.get("WORKER_IDLE_SWEEP_INTERVAL_SEC", "1800"))
 
 def _guarded(label: str, fn: Callable[[], Any]) -> Any:
     """Run one step of the worker loop; log and carry on if it raises. The
@@ -253,6 +269,8 @@ def run_worker_loop(
     heartbeat_interval_seconds: float = HEARTBEAT_INTERVAL_SECONDS,
     stuck_creating_after_seconds: float = DEFAULT_STUCK_CREATING_AFTER_SECONDS,
     on_tick: Optional[Callable[[], None]] = None,
+    active_window_seconds: Optional[float] = None,
+    idle_sweep_interval_seconds: Optional[float] = None,
 ) -> None:
     """Runs until stop_event is set. Safe to run as a daemon thread (dev, or
     a single-service deployment) or as the entrypoint of a standalone
@@ -274,8 +292,19 @@ def run_worker_loop(
         for queued_id in store.get_queued_job_ids():
             queue.enqueue(queued_id)
 
+    active_window = ACTIVE_WINDOW_SECONDS if active_window_seconds is None else active_window_seconds
+    idle_interval = (
+        IDLE_SWEEP_INTERVAL_SECONDS if idle_sweep_interval_seconds is None
+        else idle_sweep_interval_seconds
+    )
+
     _guarded("startup bootstrap", _enqueue_queued_rows)
     last_orphan_sweep = time.monotonic()
+    # Startup counts as activity: a job left 'processing' by the process this
+    # one replaced gets reclaimed promptly (see ACTIVE_WINDOW_SECONDS).
+    last_activity = time.monotonic()
+    last_sweep = time.monotonic()
+    activity.mark()
 
     while not stop_event.is_set():
         if on_tick is not None:
@@ -296,6 +325,8 @@ def run_worker_loop(
             # hot; wait out one poll interval before trying again.
             stop_event.wait(poll_timeout)
         if job_id:
+            last_activity = time.monotonic()
+            activity.mark()
             try:
                 process_one_job(
                     job_id, store, storage, queue,
@@ -308,7 +339,16 @@ def run_worker_loop(
                 # job can't kill the whole worker loop (e.g. the storage
                 # backend itself is unreachable).
                 logger.exception("Unhandled error processing job %s", job_id)
+            # A job can run for minutes; the window starts when it ends.
+            last_activity = time.monotonic()
+            activity.mark()
             continue
+
+        # Let the database sleep when nothing has happened for a while.
+        now = time.monotonic()
+        if now - last_activity >= active_window and now - last_sweep < idle_interval:
+            continue
+        last_sweep = now
 
         # Idle tick: reconcile jobs whose worker died mid-processing,
         # re-enqueue retries whose backoff delay has elapsed, and resolve

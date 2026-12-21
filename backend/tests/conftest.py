@@ -29,3 +29,12 @@ def _isolate_data_dirs(tmp_path_factory: pytest.TempPathFactory, monkeypatch: py
         for module in (inference, main):
             if hasattr(module, name):
                 monkeypatch.setattr(module, name, directory)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_health_queue_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    """/health caches its queue check while idle (main._queue_status); start
+    every test without an answer left over from the previous one."""
+    from app import main
+
+    monkeypatch.setattr(main, "_queue_status_cache", None)
