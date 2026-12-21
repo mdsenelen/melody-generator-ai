@@ -14,7 +14,7 @@ test("cancelling mid-generation returns to idle with nothing left running", asyn
     },
   });
   await page.goto("/generate-variants");
-  await page.getByRole("button", { name: /use my last upload/i }).click();
+  await expect(page.getByRole("button", { name: /using this upload/i })).toBeDisabled();
   const generate = page.getByRole("button", { name: /generate variants/i });
 
   const aborted = page.waitForEvent("requestfailed", (request) =>

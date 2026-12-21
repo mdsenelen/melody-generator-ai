@@ -79,15 +79,23 @@ describe("GenerateVariantsPage", () => {
 
     render(<GenerateVariantsPage />);
 
+    // The prior upload is already chosen on arrival: a visitor coming from
+    // /analyse sees their clip named and can generate straight away, with no
+    // extra "use it" click hiding behind a greyed-out Generate button.
     expect(screen.getByText("my-riff.wav")).toBeInTheDocument();
-    const useButton = screen.getByRole("button", { name: /use my last upload/i });
-
-    await user.click(useButton);
-
     expect(screen.getByRole("button", { name: /using this upload/i })).toBeDisabled();
-    // Selecting the stored upload should be enough to enable generation
-    // without requiring a fresh file upload.
     expect(screen.getByRole("button", { name: /generate variants/i })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /use my last upload/i })).not.toBeInTheDocument();
+
+    // Picking another source (here, a recording) replaces the default, and the
+    // last upload can be chosen again.
+    await user.click(screen.getByRole("button", { name: /record audio/i }));
+    await user.click(screen.getByRole("button", { name: /record from microphone/i }));
+    await screen.findByText("Recording...");
+    await user.click(screen.getByRole("button", { name: /^stop/i }));
+    await user.click(await screen.findByRole("button", { name: /use this recording/i }));
+    await user.click(await screen.findByRole("button", { name: /use my last upload/i }));
+    expect(screen.getByRole("button", { name: /using this upload/i })).toBeDisabled();
   });
 
   it("sends job_id plus the upload reference when the stored upload has a completed transcribe job", async () => {
@@ -123,7 +131,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     const call = (global.fetch as jest.Mock).mock.calls[0];
@@ -185,7 +192,6 @@ describe("GenerateVariantsPage", () => {
     const placeholderPanel = () => container.querySelector('[class*="min-h-[520px]"]');
     expect(placeholderPanel()).not.toBeNull();
 
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     expect(await screen.findByRole("heading", { name: /rendered variants/i })).toBeInTheDocument();
@@ -224,7 +230,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     const call = (global.fetch as jest.Mock).mock.calls[0];
@@ -280,7 +285,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
 
     const betaSlider = screen.getByRole("slider", { name: "β" });
     fireEvent.change(betaSlider, { target: { value: "1.5" } });
@@ -336,7 +340,6 @@ describe("GenerateVariantsPage", () => {
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
 
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     const resultLink = await screen.findByRole("link", { name: /view & download result/i });
@@ -369,7 +372,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     // rendered as the distinct, retryable "busy" banner, not the plain
@@ -409,7 +411,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     // Both "busy" and "warming_up" share the same 429 status -- the banner
@@ -443,7 +444,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     expect(await screen.findByTestId("generation-error-failed")).toBeInTheDocument();
@@ -468,7 +468,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     const banner = await screen.findByTestId("generation-error-restarting");
@@ -498,7 +497,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     expect(await screen.findByTestId("generation-error-restarting")).toBeInTheDocument();
@@ -519,7 +517,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     expect(await screen.findByTestId("generation-error-restarting")).toBeInTheDocument();
@@ -562,7 +559,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     expect(await screen.findByTestId("generation-error-failed")).toBeInTheDocument();
@@ -612,7 +608,6 @@ describe("GenerateVariantsPage", () => {
 
     const user = userEvent.setup();
     render(<GenerateVariantsPage />);
-    await user.click(screen.getByRole("button", { name: /use my last upload/i }));
     await user.click(screen.getByRole("button", { name: /generate variants/i }));
 
     const note = await screen.findByText(/analyse a full clip right after generating/i);

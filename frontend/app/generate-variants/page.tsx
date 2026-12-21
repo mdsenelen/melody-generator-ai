@@ -63,7 +63,14 @@ export default function GenerateVariantsPage() {
   const [showRecorder, setShowRecorder] = useState(false);
   // One source at a time: a fresh upload (already on the backend), a
   // recording (not uploaded yet), or the last upload kept in the session.
-  const [selection, setSelection] = useState<AudioSource | null>(null);
+  const [chosenSource, setSelection] = useState<AudioSource | null>(null);
+  // Until the visitor picks something, the last upload in the session is the
+  // source: someone arriving from /analyse can generate straight away instead
+  // of facing a disabled Generate button behind an extra "use it" click.
+  // Derived rather than set in an effect, so it also holds once the persisted
+  // session store rehydrates after the first render.
+  const selection: AudioSource | null =
+    chosenSource ?? (lastUpload ? { kind: "session", sourceName: lastUpload.sourceName } : null);
   const [nVariants, setNVariants] = useState(4);
   const [temperatures, setTemperatures] = useState<number[]>(buildDefaultTemperatures(4));
   // An error raised before any run starts (failed upload, nothing chosen).

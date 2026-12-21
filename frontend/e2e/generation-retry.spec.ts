@@ -18,7 +18,7 @@ test("a backend 500 mid-generation, then a successful retry", async ({ page }) =
     },
   });
   await page.goto("/generate-variants");
-  await page.getByRole("button", { name: /use my last upload/i }).click();
+  await expect(page.getByRole("button", { name: /using this upload/i })).toBeDisabled();
   const generate = page.getByRole("button", { name: /generate variants/i });
 
   await generate.click();

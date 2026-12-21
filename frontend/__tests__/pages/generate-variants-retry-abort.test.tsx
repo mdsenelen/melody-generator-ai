@@ -21,7 +21,6 @@ function rememberAnalysedClip() {
 }
 
 async function chooseClipAndGenerate(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: /use my last upload/i }));
   await user.click(screen.getByRole("button", { name: /generate variants/i }));
 }
 
