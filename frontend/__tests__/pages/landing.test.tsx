@@ -35,6 +35,20 @@ describe("LandingPage", () => {
     }
   });
 
+  it("puts a decorative scanner background behind the hero that never takes clicks", () => {
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const { container } = render(<LandingPage />);
+    const background = container.querySelector("[data-hero-background]");
+    expect(background).toBeInTheDocument();
+    expect(background).toHaveAttribute("aria-hidden", "true");
+    expect(background).toHaveClass("pointer-events-none");
+    expect(background?.querySelector("canvas")).toBeInTheDocument();
+    // The hero copy and call to action sit inside the same section, above it.
+    const hero = background?.closest("section");
+    expect(hero).toContainElement(screen.getByRole("link", { name: /start analysing audio/i }));
+    jest.restoreAllMocks();
+  });
+
   it("drops the Good to know notes and the Coming soon list", () => {
     render(<LandingPage />);
     expect(screen.queryByText(/good to know/i)).not.toBeInTheDocument();

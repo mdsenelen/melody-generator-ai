@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import Scanner from "../components/scanner";
 import { buttonClass } from "../components/ui/button";
 
 const COLAB_NOTEBOOK_URL =
@@ -39,7 +40,39 @@ const PIPELINE_STEPS = [
 export default function LandingPage() {
   return (
     <div>
-      <section className="border-border -mx-4 border-b px-6 py-16 sm:-mx-6 md:px-16 md:py-24 lg:-mx-10">
+      <section className="border-border relative isolate -mx-4 overflow-hidden border-b px-6 py-16 sm:-mx-6 md:px-16 md:py-24 lg:-mx-10">
+        {/* Decorative WebGL background: hidden from screen readers, never takes
+            clicks (it listens on window for the cursor lens and click pings),
+            pauses off-screen, and holds still under prefers-reduced-motion.
+            Without WebGL2 it simply stays empty. Brand violet at reduced
+            opacity so the heading keeps its contrast. */}
+        <div
+          data-hero-background
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10"
+        >
+          <Scanner
+            color1="#ac20e8"
+            color2="#e9a6ff"
+            color3="#f0ede8"
+            speed={0.5}
+            sweepSpeed={0.25}
+            sweepWidth={1.6}
+            trail={0.5}
+            ripple={0.22}
+            bandDensity={11}
+            glow={0.6}
+            scanDirection="vertical"
+            colorSpread={0.7}
+            scanline
+            scanlineIntensity={0.5}
+            vignette={0.6}
+            opacity={0.55}
+            mouseInteraction
+            clickEffect="ping"
+            dpr={1.5}
+          />
+        </div>
         <div className="max-w-2xl xl:max-w-none">
           {/* One line from xl up: the sentence measures ~28.9px per 1px of
               font-size in Fraunces Light, and xl leaves 1152px (1280 minus
