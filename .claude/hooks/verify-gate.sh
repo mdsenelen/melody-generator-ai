@@ -26,7 +26,9 @@ jtrue stop_hook_active && exit 0
 [ "$(jstr permission_mode)" = "plan" ] && exit 0
 [ -f .claude/skip-gate ] && exit 0
 
-CHANGED=$( { git diff --name-only HEAD 2>/dev/null; git ls-files --others --exclude-standard 2>/dev/null; } | sort -u )
+# --diff-filter=d: a deleted file has nothing to check, and passing its path to
+# prettier/tsc fails the gate on every change that removes a file.
+CHANGED=$( { git diff --name-only --diff-filter=d HEAD 2>/dev/null; git ls-files --others --exclude-standard 2>/dev/null; } | sort -u )
 [ -z "$CHANGED" ] && exit 0
 
 TS=$(printf '%s\n' "$CHANGED" | grep -E '\.(ts|tsx|js|jsx)$' || true)

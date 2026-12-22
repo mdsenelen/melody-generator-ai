@@ -25,7 +25,7 @@ export default function Nav() {
             className={
               active
                 ? "text-primary transition-colors"
-                : "text-muted-foreground hover:text-secondary-foreground transition-colors"
+                : "text-secondary-foreground hover:text-foreground transition-colors"
             }
           >
             {link.label}

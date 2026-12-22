@@ -19,7 +19,7 @@ test("upload, analyse, generate, play back and export MIDI", async ({ page }) =>
       .getByRole("link", { name: /variants/i })
       .first()
       .click();
-    await page.getByRole("button", { name: /use my last upload/i }).click();
+    await expect(page.getByRole("button", { name: /using this upload/i })).toBeDisabled();
     await page.getByRole("button", { name: /generate variants/i }).click();
     await expect(page.getByRole("heading", { name: /rendered variants/i })).toBeVisible();
   });
