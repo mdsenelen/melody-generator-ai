@@ -15,7 +15,8 @@
  *
  * Local change: with prefers-reduced-motion set, the cursor no longer stirs
  * the liquid either (upstream already stops the auto stirring, the intro
- * swirl and click bursts), so the background holds still.
+ * swirl and click bursts), so the background holds still. It shows a still
+ * frame of the auto stirring then, instead of an empty canvas.
  */
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -91,6 +92,10 @@ type ProgramName =
 const PIXEL_BUDGET = 2.4e6;
 const MAX_CELLS = 140000;
 const PRESSURE_STEPS = 32;
+// Reduced motion's still frame: one second of the auto stirring, from a fixed
+// point on its path so the picture is the same on every visit.
+const STILL_STEPS = 60;
+const STILL_PHASE = 6.3;
 const PALETTE_SIZE = 256;
 
 const VERTEX = `#version 300 es
@@ -461,7 +466,9 @@ const LiquidEther = ({
     const opening = { active: settingsRef.current.intro && !reduced && generation === 0, time: 0 };
     const splats: Splat[] = [];
     const puffs: Splat[] = [];
-    let energy = 1;
+    // Reduced motion: nothing ever stirs the liquid, and simulating would only
+    // fade the still frame out, so the loop has nothing to run for.
+    let energy = reduced ? 0 : 1;
     let lastInput = -Infinity;
     let raf = 0;
     let last = 0;
@@ -550,7 +557,7 @@ const LiquidEther = ({
       const scale = base * Math.min(1, Math.sqrt(MAX_CELLS / (cssWidth * cssHeight * base * base)));
       const gridWidth = clamp(Math.round(cssWidth * scale), 16, 1024);
       const gridHeight = clamp(Math.round(cssHeight * scale), 16, 1024);
-      if (gridWidth === grid.width && gridHeight === grid.height) return;
+      if (gridWidth === grid.width && gridHeight === grid.height) return false;
       dropTargets();
       grid.width = gridWidth;
       grid.height = gridHeight;
@@ -560,6 +567,7 @@ const LiquidEther = ({
       targets.pressure = makeTarget(gridWidth, gridHeight, 1);
       targets.pressureNext = makeTarget(gridWidth, gridHeight, 1);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return true;
     };
 
     const swap = (a: TargetName, b: TargetName) => {
@@ -689,6 +697,34 @@ const LiquidEther = ({
       });
     };
 
+    // Under prefers-reduced-motion nothing stirs the liquid, so without this
+    // the canvas stays empty (Android's "Remove animations" setting turns it
+    // on). Run a short stretch of the auto stirring up front, off-screen and in
+    // one go, then show the result once: a still image, no motion.
+    const paintStill = () => {
+      const s = settingsRef.current;
+      updatePalette(s);
+      gl.bindVertexArray(vao);
+      gl.disable(gl.BLEND);
+      const dt = 1 / 60;
+      let phase = STILL_PHASE;
+      let from = wander(phase);
+      for (let step = 0; step < STILL_STEPS; step++) {
+        phase += dt * s.autoSpeed * 1.6;
+        const to = wander(phase);
+        const gust = 0.3 + 0.7 * Math.pow(0.5 + 0.5 * Math.sin(phase * 2.6), 2);
+        addStroke(from, to, dt, (s.force / 20) * 0.45 * s.autoIntensity * gust, s.radius);
+        from = to;
+        simulate(s, dt);
+      }
+      render(s);
+    };
+
+    const refit = () => {
+      if (resize() && reduced) paintStill();
+      else render(settingsRef.current);
+    };
+
     const frame = (now: number) => {
       raf = 0;
       if (lost) return;
@@ -745,7 +781,7 @@ const LiquidEther = ({
 
       gl.bindVertexArray(vao);
       gl.disable(gl.BLEND);
-      if (dt > 0) simulate(s, dt);
+      if (dt > 0 && !reduced) simulate(s, dt);
       render(s);
 
       energy *= keepFor(s.persistence, dt);
@@ -764,8 +800,7 @@ const LiquidEther = ({
       raf = requestAnimationFrame(frame);
     };
     wakeRef.current = () => {
-      resize();
-      render(settingsRef.current);
+      refit();
       wake();
     };
 
@@ -866,8 +901,7 @@ const LiquidEther = ({
     canvas.addEventListener("webglcontextrestored", onRestored);
 
     const resizeObserver = new ResizeObserver(() => {
-      resize();
-      render(settingsRef.current);
+      refit();
       wake();
     });
     resizeObserver.observe(container);
@@ -884,7 +918,7 @@ const LiquidEther = ({
     };
     document.addEventListener("visibilitychange", onVisibility);
 
-    resize();
+    refit();
     wake();
 
     return () => {
