@@ -25,6 +25,7 @@ module.exports = async () => ({
       testMatch: [
         "<rootDir>/__tests__/utils/**/*.test.ts",
         "<rootDir>/__tests__/domain/**/*.test.ts",
+        "<rootDir>/__tests__/styles/**/*.test.ts",
       ],
     })(),
     allowEsmOnly(
