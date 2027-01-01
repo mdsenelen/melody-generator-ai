@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import LiquidEther from "../components/liquid-ether";
+import PageBackground from "../components/page-background";
 import { buttonClass } from "../components/ui/button";
 
 const COLAB_NOTEBOOK_URL =
@@ -40,32 +40,7 @@ const PIPELINE_STEPS = [
 export default function LandingPage() {
   return (
     <div>
-      {/* Decorative WebGL background behind the whole page, header and footer
-          included: fixed to the viewport, so the simulation only covers one
-          screen and content scrolls over it. Hidden from screen readers, never
-          takes clicks (it listens on window for the cursor and click bursts),
-          pauses off-screen and in hidden tabs, and holds still under
-          prefers-reduced-motion. Without WebGL2 it stays empty and the page
-          keeps its plain dark background. Kept dim so the text keeps its contrast. */}
-      <div
-        data-page-background
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 opacity-60"
-      >
-        {/* Deep violets only: the fastest flow is brightened in the shader,
-            and a pale top colour turned it near-white behind the text. */}
-        <LiquidEther
-          colors={["#1c0b3a", "#3d1478", "#6e1fb8"]}
-          intensity={0.8}
-          mouseForce={20}
-          cursorSize={100}
-          persistence={0.75}
-          autoDemo
-          autoSpeed={0.5}
-          autoIntensity={2.2}
-          maxDevicePixelRatio={1.5}
-        />
-      </div>
+      <PageBackground />
       <section className="border-border -mx-4 border-b px-6 py-16 sm:-mx-6 md:px-16 md:py-24 lg:-mx-10">
         <div className="max-w-2xl xl:max-w-none">
           {/* One line from xl up: the sentence measures ~28.9px per 1px of

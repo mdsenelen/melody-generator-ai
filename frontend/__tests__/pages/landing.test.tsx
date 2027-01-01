@@ -2,6 +2,23 @@ import { render, screen } from "@testing-library/react";
 
 import LandingPage from "../../app/page";
 
+// jsdom has no matchMedia. Answer min-width queries as a screen this wide would.
+function mockScreenWidth(width: number): () => void {
+  const original = window.matchMedia;
+  window.matchMedia = ((query: string) => {
+    const minWidth = /min-width:\s*(\d+)px/.exec(query);
+    return {
+      matches: minWidth ? width >= Number(minWidth[1]) : false,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    };
+  }) as unknown as typeof window.matchMedia;
+  return () => {
+    window.matchMedia = original;
+  };
+}
+
 describe("LandingPage", () => {
   it("renders the hero heading", () => {
     render(<LandingPage />);
@@ -37,6 +54,7 @@ describe("LandingPage", () => {
 
   it("puts a decorative liquid background behind the whole page that never takes clicks", () => {
     jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const restore = mockScreenWidth(1440);
     const { container } = render(<LandingPage />);
     const background = container.querySelector("[data-page-background]");
     expect(background).toBeInTheDocument();
@@ -47,6 +65,18 @@ describe("LandingPage", () => {
     expect(background?.closest("section")).toBeNull();
     expect(background?.querySelector("canvas")).toBeInTheDocument();
     expect(container.querySelector("[data-hero-background]")).not.toBeInTheDocument();
+    restore();
+    jest.restoreAllMocks();
+  });
+
+  it("leaves the background out on phone-width screens", () => {
+    const getContext = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const restore = mockScreenWidth(412);
+    const { container } = render(<LandingPage />);
+    // No canvas at all, so a phone never starts WebGL for it either.
+    expect(container.querySelector("[data-page-background] canvas")).not.toBeInTheDocument();
+    expect(getContext).not.toHaveBeenCalled();
+    restore();
     jest.restoreAllMocks();
   });
 
